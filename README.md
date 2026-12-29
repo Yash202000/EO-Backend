@@ -236,8 +236,12 @@ go test ./...
 
 ### Lint
 ```bash
-golangci-lint run
+golangci-lint run   # needs golangci-lint v2
 ```
+
+### Code Health
+CI fails a PR that adds lint issues, `log.Print`/`fmt.Print` calls or ignored errors.
+See [code-health/README.md](code-health/README.md).
 
 ## Docker Compose Services
 
