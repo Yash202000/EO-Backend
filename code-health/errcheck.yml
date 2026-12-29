@@ -1,0 +1,26 @@
+# golangci-lint config used only by the "ignored errors" code-health counter.
+# Unlike the main .golangci.yml it also reports errors assigned to _.
+version: "2"
+
+run:
+  relative-path-mode: gomod
+
+linters:
+  default: none
+  enable:
+    - errcheck
+  settings:
+    errcheck:
+      check-blank: true
+  exclusions:
+    # Skips the usual noise such as `defer resp.Body.Close()`.
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

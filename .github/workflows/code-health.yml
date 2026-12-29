@@ -1,0 +1,95 @@
+name: Code health
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Code health ratchet
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # This is the PR merged into its base, so HEAD^1 is the tip of the base branch.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # Built with the Go version of this module: golangci-lint refuses newer code.
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0
+
+      - name: Compare with the baseline
+        run: go run ./scripts/codehealth check HEAD^1
+
+  publish:
+    name: Update baseline and dashboard
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    # One at a time. If merges pile up, the newest run counts them all together.
+    concurrency:
+      group: code-health-publish
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          # If main is protected, set CODE_HEALTH_TOKEN to a token that may push to it.
+          token: ${{ secrets.CODE_HEALTH_TOKEN || github.token }}
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # Built with the Go version of this module: golangci-lint refuses newer code.
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0
+
+      - name: Open the dashboard branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          dir="$RUNNER_TEMP/dashboard"
+          if git ls-remote --exit-code --heads origin code-health; then
+            git fetch --depth 1 origin code-health
+            git worktree add -B code-health "$dir" FETCH_HEAD
+          else
+            git worktree add --orphan -b code-health "$dir"
+          fi
+
+      - name: Count
+        run: go run ./scripts/codehealth publish "$RUNNER_TEMP/dashboard"
+
+      - name: Publish the dashboard
+        working-directory: ${{ runner.temp }}/dashboard
+        run: |
+          git add history.json README.md
+          git commit -m "Code health at $(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD)"
+          git push origin code-health
+
+      - name: Commit the lower baseline
+        run: |
+          git add code-health/baseline.json
+          if git diff --cached --quiet; then
+            echo "Baseline unchanged"
+            exit 0
+          fi
+          git commit -m "chore: lower code-health baseline [skip ci]"
+          for attempt in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git fetch --depth 50 origin main
+            git rebase origin/main
+          done
+          echo "::error title=Code health::Could not push the lower baseline to main. If main is protected, see code-health/README.md."
+          exit 1

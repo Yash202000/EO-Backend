@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  # Also fills the Go cache that PRs reuse.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: Backend CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          # Exists only during this job and holds no data, so it needs no password.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      # Full history for gitleaks. On a PR this is the PR merged into its base,
+      # so HEAD^1 is the tip of the base branch.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      # Only issues on lines changed since the base. Older ones are tracked by
+      # the code-health ratchet.
+      - name: Lint
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0
+          golangci-lint run --new-from-rev=HEAD^1 ./...
+
+      - name: Test
+        env:
+          # The service above. Tests only accept a server on localhost.
+          TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres?sslmode=disable
+        run: go test -race -count=1 ./...
+
+      # Also runs when an earlier step failed: a leak must always be reported.
+      - name: Scan for secrets
+        if: ${{ !cancelled() }}
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.28.0
+          gitleaks git --log-opts=HEAD --redact --verbose --no-banner .

@@ -1,0 +1,9 @@
+# Known findings in the git history. Each line is commit:file:rule:line.
+
+# Development-only license signing key, committed on purpose.
+615011675f9036a4179a2b4ed4c0630dbe887748:internal/licensing/devseed/license_keys/dev_private.pem:private-key:8
+a8be29d3e3a9001247e369ba04493bc7bc5ed9ad:internal/licensing/devlicense/license_keys/dev_private.pem:private-key:8
+
+# Expired login tokens in .env.example.
+01ad4c8175758a6512518b08a35105853d44c3f7:.env.example:jwt:119
+307833e213b2687b3498871082581a3219ceb276:.env.example:jwt:188

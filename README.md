@@ -234,10 +234,29 @@ go build -o automax-backend ./cmd/server
 go test ./...
 ```
 
+Tests that need a database call `testdb.New(t)`, which creates an empty database and drops
+it afterwards. They are skipped unless `TEST_DATABASE_URL` is set, and only accept a server
+on localhost. The `DB_*` settings are never used:
+```bash
+docker run -d --rm --name automax-test-db -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55433:5432 postgres:15
+TEST_DATABASE_URL='postgres://postgres@localhost:55433/postgres?sslmode=disable' go test -race ./...
+```
+
 ### Lint
 ```bash
-golangci-lint run
+golangci-lint run   # needs golangci-lint v2
 ```
+
+### CI
+Every PR runs build, vet, golangci-lint, race tests and a gitleaks secret scan
+(`.github/workflows/ci.yml`). Lint only reports issues on lines the PR changes.
+
+If gitleaks finds a real secret, revoke it first: it stays in the git history. Only add a
+fingerprint to `.gitleaksignore` for a false positive or a secret that no longer works.
+
+### Code Health
+CI fails a PR that adds lint issues, `log.Print`/`fmt.Print` calls or ignored errors.
+See [code-health/README.md](code-health/README.md).
 
 ## Docker Compose Services
 

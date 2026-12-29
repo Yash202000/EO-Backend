@@ -1,29 +1,41 @@
+version: "2"
+
 run:
   timeout: 5m
+  relative-path-mode: gomod
 
 linters:
+  # errcheck, govet, ineffassign, staticcheck (includes gosimple) and unused are
+  # on by default in v2.
   enable:
-    - errcheck
-    - govet
-    - staticcheck
-    - unused
-    - ineffassign
     - gocritic
-    - gosimple
-
-linters-settings:
-  errcheck:
-    check-blank: false
-  gocritic:
-    enabled-checks:
-      - dupImport
-      - commentedOutCode
-      - unnecessaryDefer
+  settings:
+    errcheck:
+      check-blank: false
+    staticcheck:
+      # Same checks as before the v2 migration: staticcheck + gosimple, without
+      # the stylecheck and quickfix rules that v2 folds in.
+      checks:
+        - "SA*"
+        - "S1*"
+    gocritic:
+      enabled-checks:
+        - dupImport
+        - commentedOutCode
+        - unnecessaryDefer
+  exclusions:
+    # The exclusions v1 applied by default.
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
 
 issues:
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - errcheck
-  max-issues-per-linter: 50
-  max-same-issues: 10
+  # 0 = no limit. A cap would hide new issues from the code-health ratchet.
+  max-issues-per-linter: 0
+  max-same-issues: 0
